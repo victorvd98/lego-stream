@@ -1,0 +1,1 @@
+{"v":2,"name":"top hat","ops":[{"cyl":[0,0,8.5,0,2],"color":"black"},{"box":[-9,8,3,3,-2,1],"color":"black"},{"box":[-6,5,3,3,-2,1],"mode":"cut"},{"cone":[0,0,5.2,6,3,44],"color":"black"},{"cyl":[0,0,6.2,3,9],"color":"red","mode":"paint"}]}

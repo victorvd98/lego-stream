@@ -45,7 +45,7 @@ export class Sound {
   }
   /** a loose brick hitting the wooden desk */
   clack(strength = 1) {
-    if (!this.ok) return; const p = 0.75 + Math.random() * 0.5;
+    if (!this.ok) return; const now = this.ctx.currentTime; if (now - (this.lastClack || 0) < 0.02) return; this.lastClack = now; const p = 0.75 + Math.random() * 0.5;
     this.burst(2200 * p, 3, 0.05, 0.3 * strength);
     this.burst(700 * p, 5, 0.07, 0.2 * strength);
   }

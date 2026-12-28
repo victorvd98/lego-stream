@@ -1,12 +1,12 @@
 // Brick geometry, colour palette and rest poses.
-// Units: 1 = one stud pitch (8 mm). A brick is 1.2 tall, a stud 0.6 wide and ~0.2 tall.
+// Units: 1 = one stud pitch (8 mm). A plate is 0.4 tall, a brick 1.2, a stud 0.6 wide and ~0.2 tall.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from './RoundedBoxGeometry.js';
 
-export const H = 1.2, STUD_R = 0.3, STUD_H = 0.2, GAP = 0.012;
+export const STUD_R = 0.3, STUD_H = 0.2, GAP = 0.012;
 
-export { TYPES, typeIndex, PALETTE, COLOR_NAMES } from './palette.js';
-import { TYPES } from './palette.js';
+export { TYPES, ROW_H, PALETTE, COLOR_NAMES } from './palette.js';
+import { ROW_H } from './palette.js';
 
 function nonIndexed(g) { return g.index ? g.toNonIndexed() : g; }
 function tint(g, shade) {   // per-vertex brightness, multiplied with the instance colour
@@ -28,10 +28,13 @@ function merge(parts) {
   g.computeBoundingSphere(); return g;
 }
 
-/** One merged geometry per brick size: bevelled body, studs on top, a fake hollow underside with tubes. Origin = body centre. */
-export function brickGeometry(a, b) {
+/** One merged geometry per piece type. Origin = body centre. */
+export function pieceGeometry(t) { return t.kind === 'slope' ? slopeGeometry(t.shape, t.rows * ROW_H) : blockGeometry(t.a, t.b, t.rows * ROW_H); }
+
+/** brick or plate: bevelled body, studs on top, a fake hollow underside with tubes */
+function blockGeometry(a, b, H) {
   const w = a - GAP * 2, d = b - GAP * 2, parts = [];
-  parts.push(tint(nonIndexed(new RoundedBoxGeometry(w, H, d, 2, 0.045)), 1));
+  parts.push(tint(nonIndexed(new RoundedBoxGeometry(w, H, d, 2, Math.min(0.045, H / 2 - 0.01))), 1));
   const stud = new THREE.CylinderGeometry(STUD_R, STUD_R, STUD_H, 22, 1);
   for (let i = 0; i < a; i++) for (let k = 0; k < b; k++) {
     const s = nonIndexed(stud.clone()); s.translate(i - (a - 1) / 2, H / 2 + STUD_H / 2 - 0.005, k - (b - 1) / 2); parts.push(tint(s, 1));
@@ -47,13 +50,44 @@ export function brickGeometry(a, b) {
   return merge(parts);
 }
 
-/** Ways a loose brick can lie on the desk. Each gives the local rotation and the height of the body centre above the desk. */
-export function restPose(a, b, rnd = Math.random) {
-  const r = rnd();
-  if (r < 0.68) return { q: new THREE.Quaternion(), y: H / 2, hx: a / 2, hz: b / 2 };
+/**
+ * 1x1 wedge, H tall. The top surface rises from a low lip (as on real slopes, so studs below never poke through)
+ * to full height: straight toward +x, inner toward +x and +z (max of the two), outer only at the +x/+z corner (min).
+ * Every face is planar, so it is drawn flat-shaded.
+ */
+function slopeGeometry(shape, H) {
+  const s = 0.5 - GAP, lo = Math.min(0.2, H * 0.5), y0 = -H / 2;
+  const g = shape === 'straight' ? (u) => u : shape === 'inner' ? (u, v) => Math.max(u, v) : (u, v) => Math.min(u, v);
+  const top = (u, v) => [u * 2 * s - s, y0 + lo + (H - lo) * g(u, v), v * 2 * s - s];
+  const bot = (u, v) => [u * 2 * s - s, y0, v * 2 * s - s];
+  const tris = [];
+  const quad = (a, b, c, d) => tris.push(a, b, c, a, c, d);   // counter-clockwise seen from outside
+  // top: two triangles split along the u=v diagonal, each planar for all three shapes
+  tris.push(top(0, 0), top(1, 1), top(1, 0), top(0, 0), top(0, 1), top(1, 1));
+  quad(bot(0, 0), bot(1, 0), bot(1, 1), bot(0, 1));   // bottom
+  quad(bot(0, 1), bot(1, 1), top(1, 1), top(0, 1));   // +z side
+  quad(bot(1, 0), bot(0, 0), top(0, 0), top(1, 0));   // -z side
+  quad(bot(1, 1), bot(1, 0), top(1, 0), top(1, 1));   // +x side
+  quad(bot(0, 0), bot(0, 1), top(0, 1), top(0, 0));   // -x side
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(tris.flat()), 3));
+  geo.computeVertexNormals();   // non-indexed, so every face keeps its own flat normal
+  const n = tris.length, col = new Float32Array(n * 3).fill(1);
+  for (let i = 6; i < 12; i++) col.fill(0.35, i * 3, i * 3 + 3);   // darken the underside
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.computeBoundingSphere(); return geo;
+}
+
+/** Ways a loose piece can lie on the desk. Each gives the local rotation and the height of the body centre above the desk. */
+export function restPose(t, rnd = Math.random) {
+  const H = t.rows * ROW_H, a = t.a, b = t.b, r = rnd(), X = new THREE.Vector3(1, 0, 0);
+  const upright = { q: new THREE.Quaternion(), y: H / 2, hx: a / 2, hz: b / 2 };
+  if (t.kind === 'slope') return r < 0.75 ? upright : { q: new THREE.Quaternion().setFromAxisAngle(X, Math.PI / 2), y: b / 2 - GAP, hx: a / 2, hz: H / 2 };
+  if (t.kind === 'plate') return r < 0.75 ? upright : { q: new THREE.Quaternion().setFromAxisAngle(X, Math.PI), y: H / 2 + STUD_H, hx: a / 2, hz: b / 2 };
+  if (r < 0.68) return upright;
   if (r < 0.88) {   // on its long side, studs pointing sideways
     const s = rnd() < 0.5 ? 1 : -1;
-    return { q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), s * Math.PI / 2), y: b / 2 - GAP, hx: a / 2, hz: H / 2 + STUD_H };
+    return { q: new THREE.Quaternion().setFromAxisAngle(X, s * Math.PI / 2), y: b / 2 - GAP, hx: a / 2, hz: H / 2 + STUD_H };
   }
-  return { q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI), y: H / 2 + STUD_H, hx: a / 2, hz: b / 2 };   // upside down, on its studs
+  return { q: new THREE.Quaternion().setFromAxisAngle(X, Math.PI), y: H / 2 + STUD_H, hx: a / 2, hz: b / 2 };   // upside down, on its studs
 }

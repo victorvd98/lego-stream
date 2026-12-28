@@ -1,0 +1,17 @@
+{"v":2,"name":"panda","ops":[
+{"ball":[0,14,0,7,14,4.3],"color":"white"},
+{"ball":[0,22,0,7.5,6,6],"color":"black","mode":"paint"},
+{"ball":[-4,4,3,2.5,4,4],"color":"black"},
+{"ball":[4,4,3,2.5,4,4],"color":"black"},
+{"ball":[-7,15,1,2,7,2.5],"color":"black"},
+{"ball":[7,15,1,2,7,2.5],"color":"black"},
+{"ball":[0,36,0,6,13,4.3],"color":"white"},
+{"ball":[-5,47,0,2.2,5,1.5],"color":"black"},
+{"ball":[5,47,0,2.2,5,1.5],"color":"black"},
+{"ball":[0,32,4,3,5,2],"color":"white"},
+{"box":[-1,0,33,35,5,11],"color":"black","mode":"paint"},
+{"ball":[-3,39,4,1.8,4,2],"color":"black","mode":"paint"},
+{"ball":[3,39,4,1.8,4,2],"color":"black","mode":"paint"},
+{"box":[-3,-3,40,40,3,11],"color":"white","mode":"paint"},
+{"box":[2,2,40,40,3,11],"color":"white","mode":"paint"}
+]}

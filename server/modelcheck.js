@@ -1,8 +1,8 @@
 // Validates a model the AI wrote (public/models.js format) and draws it as text, so the AI can see what it built.
-import { voxelize, brickify, GRID } from '../public/models.js';
-import { PALETTE, COLOR_NAMES } from '../public/palette.js';
+import { voxelize, layout, GRID } from '../public/models.js';
+import { PALETTE, COLOR_NAMES, TYPES } from '../public/palette.js';
 
-export const MAX_OPS = 150, MAX_BRICKS = 420;
+export const MAX_OPS = 150, MAX_BRICKS = 700;   // pieces: bricks, plates and slopes
 const SHAPES = ['box', 'cyl', 'cone', 'ball', 'voxels'];
 const LEN = { box: 6, cyl: 5, cone: 6, ball: 6 };
 // one letter per colour for the text views
@@ -40,9 +40,10 @@ export function inspect(ops) {
   let clean; try { clean = cleanOps(ops); } catch (e) { return { ok: false, error: e.message }; }
   const vox = voxelize({ ops: clean.map((o) => ({ ...o })) });
   if (!vox.size) return { ok: false, error: 'the model is empty (no voxels inside the grid)' };
-  const bricks = brickify(vox, () => Infinity);
+  const bricks = layout({ ops: clean.map((o) => ({ ...o })) });
+  const kinds = { brick: 0, plate: 0, slope: 0 }; for (const p of bricks) kinds[TYPES[p.type].kind]++;
   const warnings = [];
-  if (bricks.length > MAX_BRICKS) return { ok: false, error: `too many bricks (${bricks.length}, max ${MAX_BRICKS}): make it smaller or thinner`, views: views(vox) };
+  if (bricks.length > MAX_BRICKS) return { ok: false, error: `too many pieces (${bricks.length}, max ${MAX_BRICKS}): make it smaller or thinner`, views: views(vox) };
   // floating parts: everything should connect down to the baseplate
   const keys = new Set(voxelize({ ops: clean.map((o) => ({ ...o })) }, { hollow: false }).keys()), seen = new Set(), q = [];
   for (const k of keys) if (k.split(',')[1] === '0') { seen.add(k); q.push(k); }
@@ -54,8 +55,8 @@ export function inspect(ops) {
   if (floating) warnings.push(`${floating} voxels float without touching anything that reaches the baseplate (y=0)`);
   let top = 0; const colors = {};
   for (const [k, c] of vox) { top = Math.max(top, +k.split(',')[1]); colors[c] = (colors[c] || 0) + 1; }
-  if (bricks.length < 25) warnings.push('very few bricks: it will look tiny on the 24x24 plate');
-  return { ok: true, clean, warnings, stats: { bricks: bricks.length, layers: top + 1, colors }, views: views(vox) };
+  if (bricks.length < 40) warnings.push('very few pieces: it will look tiny on the 24x24 plate');
+  return { ok: true, clean, warnings, stats: { bricks: bricks.length, kinds: `${kinds.brick} bricks, ${kinds.plate} plates, ${kinds.slope} slopes`, layers: top + 1, colors }, views: views(vox) };
 }
 
 /** Front (from +z), right side (from +x) and top views as letter grids. */
@@ -74,8 +75,8 @@ export function views(vox) {
   }
   const show = (g, title, rowLabel, colNote) => `${title} (${colNote})\n` + g.map((r, i) => `${String(rowLabel(i)).padStart(3)} ${r.join('')}`).join('\n');
   return [
-    show(front, 'FRONT view, from the camera (+z)', (i) => y1 - i, `columns x=${x0}..${x1} left to right, rows = layer y`),
-    show(side, 'RIGHT view, from +x', (i) => y1 - i, `columns z=${z1}..${z0} left to right (front first), rows = layer y`),
+    show(front, 'FRONT view, from the camera (+z)', (i) => y1 - i, `columns x=${x0}..${x1} left to right, rows = plate y`),
+    show(side, 'RIGHT view, from +x', (i) => y1 - i, `columns z=${z1}..${z0} left to right (front first), rows = plate y`),
     show(top, 'TOP view, from above', (i) => z0 + i, `columns x=${x0}..${x1}, rows z=${z0} (back) to ${z1} (front)`),
     'Letters: ' + Object.entries(LETTER).map(([c, l]) => `${l}=${c}`).join(' '),
   ].join('\n\n');

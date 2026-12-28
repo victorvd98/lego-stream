@@ -1,0 +1,15 @@
+{"v":2,"name":"ladybug","ops":[
+{"box":[-5,-4,0,2,-7,6],"color":"black"},
+{"box":[1,2,0,2,-7,6],"color":"black"},
+{"ball":[-1,3,0,8,23,6.5],"color":"red"},
+{"box":[-10,7,0,26,0,0],"color":"black","mode":"paint"},
+{"ball":[7,8,0,3.2,8,3.5],"color":"black"},
+{"box":[8,8,8,9,2,11],"color":"white","mode":"paint"},
+{"box":[8,9,14,18,1,1],"color":"black"},
+{"box":[8,9,14,18,-2,-2],"color":"black"},
+{"ball":[-4,11,6,1.6,3.5,2],"color":"black","mode":"paint"},
+{"ball":[2,9,6,1.6,3.5,2],"color":"black","mode":"paint"},
+{"ball":[-1,20,5,1.6,3,2],"color":"black","mode":"paint"},
+{"ball":[3,22,-3,1.6,3,2],"color":"black","mode":"paint"},
+{"ball":[-5,22,-3,1.6,3,2],"color":"black","mode":"paint"}
+]}

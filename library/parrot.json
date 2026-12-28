@@ -1,0 +1,17 @@
+{"v":2,"name":"parrot","ops":[
+{"cyl":[0,0,4,0,2],"color":"brown"},
+{"box":[-1,0,0,20,-1,0],"color":"brown"},
+{"box":[-5,6,20,22,-1,0],"color":"brown"},
+{"box":[-1,2,23,24,-2,1],"color":"black"},
+{"ball":[0,33,0,4,10,3.5],"color":"red"},
+{"ball":[2,45,0,3.4,7,3.2],"color":"red"},
+{"ball":[-1.5,32,2.5,3,8,1.5],"color":"blue","mode":"paint"},
+{"ball":[-1.5,36,2.5,3,3,1.5],"color":"yellow","mode":"paint"},
+{"box":[-4,-3,10,26,-1,0],"color":"blue"},
+{"box":[-5,-5,6,16,-1,0],"color":"red"},
+{"box":[-4,-4,9,10,-1,0],"color":"red"},
+{"box":[5,6,43,47,-1,0],"color":"yellow"},
+{"box":[7,7,41,46,-1,0],"color":"yellow"},
+{"box":[3,4,47,48,1,11],"color":"white","mode":"paint"},
+{"box":[4,4,47,47,1,11],"color":"black","mode":"paint"}
+]}

@@ -1,0 +1,15 @@
+{"v":2,"name":"chicken","ops":[
+{"box":[-1,-1,0,11,1,1],"color":"yellow"},
+{"box":[-1,-1,0,11,-2,-2],"color":"yellow"},
+{"box":[-2,1,0,1,0,2],"color":"orange"},
+{"box":[-2,1,0,1,-3,-1],"color":"orange"},
+{"ball":[-1,21,0,6.5,11,5],"color":"white"},
+{"ball":[-6,30,0,2.5,9,3],"color":"white"},
+{"ball":[4,35,0,3.2,8,3],"color":"white"},
+{"box":[2,5,42,44,-1,0],"color":"red"},
+{"voxels":[[2,45,0],[4,45,0],[2,45,-1],[4,45,-1]],"color":"red"},
+{"box":[7,9,34,36,-1,0],"color":"orange"},
+{"box":[6,6,29,33,-1,0],"color":"red"},
+{"box":[5,5,37,38,1,11],"color":"black","mode":"paint"},
+{"ball":[-2,21,4,3.5,6,2],"color":"lightgray","mode":"paint"}
+]}

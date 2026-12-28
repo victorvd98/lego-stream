@@ -1,0 +1,16 @@
+{"v":2,"name":"bunny","ops":[
+{"ball":[0,12,0,7.5,12,5],"color":"white"},
+{"ball":[-3.5,2,3,2,2,3.5],"color":"white"},
+{"ball":[3.5,2,3,2,2,3.5],"color":"white"},
+{"ball":[-3,11,4,1.5,4,1.5],"color":"white"},
+{"ball":[3,11,4,1.5,4,1.5],"color":"white"},
+{"ball":[0,30,0.5,5.5,12,4.5],"color":"white"},
+{"ball":[-2.2,50,0,1.6,11,1.2],"color":"white"},
+{"ball":[2.2,50,0,1.6,11,1.2],"color":"white"},
+{"ball":[-2.2,50,1,0.8,8,1],"color":"pink","mode":"paint"},
+{"ball":[2.2,50,1,0.8,8,1],"color":"pink","mode":"paint"},
+{"box":[-3,-2,32,34,2,11],"color":"black","mode":"paint"},
+{"box":[1,2,32,34,2,11],"color":"black","mode":"paint"},
+{"box":[-1,0,28,29,3,11],"color":"pink","mode":"paint"},
+{"box":[-1,0,26,26,3,11],"color":"black","mode":"paint"}
+]}

@@ -1,0 +1,1 @@
+{"v":2,"name":"igloo","ops":[{"ball":[0,0,-1,9,24,9],"color":"white"},{"cyl":[0,0,3.6,5,10],"axis":"z","color":"white"},{"box":[-12,11,6,6,-12,4],"color":"azure","mode":"paint"},{"box":[-12,11,12,12,-12,4],"color":"azure","mode":"paint"},{"box":[-12,11,18,18,-12,4],"color":"azure","mode":"paint"},{"cyl":[0,0,2.6,10,10],"axis":"z","color":"darkblue","mode":"paint"}]}

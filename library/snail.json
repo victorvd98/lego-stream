@@ -1,0 +1,14 @@
+{"v":2,"name":"snail","ops":[
+{"box":[-9,10,0,3,-2,1],"color":"tan"},
+{"ball":[8,10,0,2.5,9,2],"color":"tan"},
+{"box":[7,7,17,22,0,0],"color":"tan"},
+{"box":[9,9,17,22,0,0],"color":"tan"},
+{"voxels":[[7,23,0],[9,23,0]],"color":"black"},
+{"cyl":[-2,19,7,-3,2],"color":"orange","axis":"z"},
+{"cyl":[-2,19,5,2,2],"color":"brown","mode":"paint","axis":"z"},
+{"cyl":[-2,19,3.6,2,2],"color":"orange","mode":"paint","axis":"z"},
+{"cyl":[-2,19,2.2,2,2],"color":"brown","mode":"paint","axis":"z"},
+{"cyl":[-2,19,0.9,2,2],"color":"orange","mode":"paint","axis":"z"},
+{"box":[9,9,12,13,1,11],"color":"black","mode":"paint"},
+{"box":[9,10,7,7,1,11],"color":"black","mode":"paint"}
+]}

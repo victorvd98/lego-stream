@@ -1,0 +1,306 @@
+# Things viewers are likely to ask for. One per line, singular, lowercase. `npm run library` designs the missing ones.
+# The nine built-in models (lamp, house, tree, duck, rocket, mushroom, mug, car, heart) are skipped automatically.
+
+# animals
+cat
+dog
+giraffe
+elephant
+lion
+tiger
+penguin
+owl
+frog
+turtle
+snail
+fish
+shark
+whale
+dolphin
+octopus
+crab
+bunny
+pig
+cow
+horse
+sheep
+chicken
+monkey
+bear
+panda
+koala
+fox
+mouse
+snake
+dinosaur
+t-rex
+butterfly
+bee
+ladybug
+spider
+bat
+flamingo
+parrot
+unicorn
+dragon
+hedgehog
+squirrel
+camel
+zebra
+hippo
+crocodile
+kangaroo
+seal
+jellyfish
+
+# food and drink
+pizza
+burger
+hot dog
+taco
+sandwich
+donut
+cupcake
+cake
+birthday cake
+ice cream cone
+popsicle
+cookie
+apple
+banana
+cherry
+strawberry
+pineapple
+watermelon
+orange
+pear
+grapes
+carrot
+corn
+broccoli
+avocado
+pumpkin
+egg
+fried egg
+cheese
+bread
+croissant
+pretzel
+sushi
+popcorn
+candy
+lollipop
+chocolate bar
+coffee cup
+teapot
+milk carton
+soda can
+bottle
+wine glass
+
+# vehicles
+truck
+fire truck
+police car
+bus
+tractor
+train
+steam locomotive
+airplane
+helicopter
+hot air balloon
+sailboat
+pirate ship
+submarine
+bicycle
+motorcycle
+scooter
+skateboard
+race car
+spaceship
+ufo
+excavator
+ambulance
+taxi
+canoe
+
+# buildings and places
+castle
+lighthouse
+windmill
+igloo
+tent
+barn
+church
+skyscraper
+pyramid
+bridge
+tower
+treehouse
+dog house
+log cabin
+
+# household objects
+chair
+table
+sofa
+bed
+bathtub
+toilet
+clock
+alarm clock
+television
+computer
+laptop
+phone
+camera
+headphones
+guitar
+electric guitar
+piano
+drum
+trumpet
+violin
+microphone
+radio
+light bulb
+candle
+book
+pencil
+scissors
+umbrella
+backpack
+suitcase
+key
+lock
+toothbrush
+watering can
+vase
+flower pot
+plant
+cactus
+basket
+bucket
+broom
+lawn mower
+washing machine
+fridge
+oven
+toaster
+kettle
+frying pan
+spoon
+fork
+bowl
+plate
+glass
+jar
+trash can
+mailbox
+fire hydrant
+traffic light
+street lamp
+bench
+swing
+slide
+
+# clothes and accessories
+hat
+top hat
+crown
+cap
+shoe
+sneaker
+boot
+sock
+glove
+sunglasses
+glasses
+tie
+bow tie
+dress
+t-shirt
+ring
+watch
+handbag
+
+# toys and games
+teddy bear
+robot
+ball
+soccer ball
+basketball
+football
+baseball bat
+tennis racket
+kite
+yo-yo
+rubber duck
+dice
+chess piece
+rocking horse
+balloon
+gift box
+snowman
+sandcastle
+trophy
+medal
+
+# nature and sky
+flower
+rose
+sunflower
+tulip
+palm tree
+pine tree
+christmas tree
+mountain
+volcano
+cloud
+rainbow
+sun
+moon
+star
+planet
+lightning bolt
+snowflake
+leaf
+rock
+island
+
+# fantasy and holidays
+wizard hat
+magic wand
+treasure chest
+sword
+shield
+ghost
+skull
+jack o lantern
+witch hat
+santa hat
+candy cane
+gingerbread man
+easter egg
+fireworks
+mermaid
+knight
+alien
+astronaut
+pirate
+ninja
+superhero
+zombie
+vampire
+fairy
+genie lamp
+
+# symbols and shapes
+smiley face
+thumbs up
+question mark
+exclamation mark
+arrow
+peace sign
+music note
+anchor

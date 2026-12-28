@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { findModel } from '../public/models.js';
+import { findModel, fromLayers } from '../public/models.js';
 
 const PORT = Number(process.env.PORT || 8140);
 const HOST = process.env.HOST || '127.0.0.1';              // keep local; expose via a tunnel/n8n on the same machine
@@ -21,6 +21,7 @@ const MAX_PENDING = Number(process.env.MAX_PENDING || 10);
 const MAX_BUILDS_PER_DAY = Number(process.env.MAX_BUILDS_PER_DAY || 0);   // 0 = unlimited; cached and built-in models always play
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'public'), CACHE_DIR = path.join(ROOT, 'server', 'cache');
+const LIBRARY_DIR = path.join(ROOT, 'library');   // pre-built designs (npm run library), committed with the repo
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 // AI: on with a key (OpenAI or Anthropic) or MOCK_AI=1; without either, only the built-in and cached models play.
@@ -47,7 +48,13 @@ async function serveStatic(res, url) {
 }
 
 // ── cache: one JSON file per canonical name; aliases map every wording the guard has seen to it ──
-async function readCache(slug) { try { return JSON.parse(await fs.readFile(path.join(CACHE_DIR, slug + '.json'), 'utf8')); } catch { return null; } }
+async function readCache(slug) {
+  for (const dir of [CACHE_DIR, LIBRARY_DIR]) {   // this machine's own designs win over the shipped library
+    try { const it = JSON.parse(await fs.readFile(path.join(dir, slug + '.json'), 'utf8')); return it.v === 2 ? it : { ...it, ops: fromLayers(it.ops) }; }   // v1 counted brick layers, v2 plates
+    catch {}
+  }
+  return null;
+}
 async function writeCache(slug, item) { await fs.mkdir(CACHE_DIR, { recursive: true }); await fs.writeFile(path.join(CACHE_DIR, slug + '.json'), JSON.stringify(item)); }
 const ALIAS_FILE = path.join(CACHE_DIR, '_aliases.json');
 let aliases = {}; try { aliases = JSON.parse(readFileSync(ALIAS_FILE, 'utf8')); } catch {}
@@ -86,10 +93,10 @@ async function handle(rawName, by) {
       send({ type: 'status', by, text: `Designing ${g.name}…` });
       const t0 = Date.now(), it = await runAgent(g.name, (text) => send({ type: 'status', by, text }));
       spentToday += it.cost || 0;
-      log(`designed in ${((Date.now() - t0) / 1000).toFixed(1)}s, ${it.stats?.bricks ?? '?'} bricks, ~$${(it.cost || 0).toFixed(3)} [${it.tokens}] (today: ${buildsToday} new, ~$${spentToday.toFixed(2)})`);
+      log(`designed in ${((Date.now() - t0) / 1000).toFixed(1)}s (${it.steps || '-'}), ${it.stats?.bricks ?? '?'} pieces, ~$${(it.cost || 0).toFixed(3)} [${it.tokens}] (today: ${buildsToday} new, ~$${spentToday.toFixed(2)})`);
       return it;
     });
-    if (!MOCK) { await writeCache(g.slug, { name: item.name, ops: item.ops }); if (quick) await remember(quick, g.slug); }
+    if (!MOCK) { await writeCache(g.slug, { v: 2, name: item.name, ops: item.ops }); if (quick) await remember(quick, g.slug); }
     build(item.name, item.ops);
   } catch (e) {
     console.error(`[${by}] failed:`, e?.status ? `${e.status} ${e.message}` : e);

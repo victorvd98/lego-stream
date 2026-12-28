@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node --env-file-if-exists=.env server/server.js"
+    "start": "node --env-file-if-exists=.env server/server.js",
+    "library": "node --env-file-if-exists=.env scripts/build-library.mjs"
   },
   "engines": {
     "node": ">=22.9"

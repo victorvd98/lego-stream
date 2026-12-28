@@ -1,14 +1,15 @@
 // The show: a pool of loose bricks on the desk that fly onto the baseplate to build a requested object,
 // hold it for a moment, then shake apart and scatter back over the desk.
 import * as THREE from 'three';
-import { TYPES, PALETTE, COLOR_NAMES, H, brickGeometry, restPose } from './bricks.js';
-import { voxelize, brickify } from './models.js';
+import { TYPES, PALETTE, ROW_H, pieceGeometry, restPose } from './bricks.js';
+import { layout } from './models.js';
 
-const CAP = 1400;                       // instances per brick size
-const POOL = 460;                       // loose bricks on the desk at start
-const MAX_BRICKS = 1000;               // past this, missing colours are made by repainting a far-away loose brick instead of adding one
+const CAP = 1400;                       // instances per piece type
+const POOL = 620;                       // loose bricks on the desk at start
+const MAX_BRICKS = 1500;               // past this, missing colours are made by repainting a far-away loose brick instead of adding one
 const HOLD_S = 6.5;                     // how long a finished model stays up
-const TYPE_W = [10, 18, 6, 12, 4, 16, 5, 18, 5];
+// how common each piece type is on the desk at start (bricks, then plates, then slopes: straight, inner, outer x 1-3 plates tall)
+const TYPE_W = [6, 10, 3, 7, 2, 9, 3, 10, 3, /* plates */ 7, 9, 2, 6, 2, 7, 2, 7, 2, /* slopes */ 5, 5, 7, 2, 2, 2, 2, 2, 2];
 const COLOR_W = { red: 12, yellow: 11, blue: 9, white: 12, black: 6, lightgray: 8, darkgray: 6, green: 9, lime: 4, orange: 5, brown: 5, tan: 5, azure: 5, pink: 2, darkblue: 2, purple: 1 };
 
 const Y = new THREE.Vector3(0, 1, 0), _m = new THREE.Matrix4(), _one = new THREE.Vector3(1, 1, 1), _c = new THREE.Color();
@@ -44,8 +45,8 @@ export class Show {
   constructor({ scene, material, plateTop, plateHalf, sound, ui }) {
     Object.assign(this, { scene, plateTop, plateHalf, sound, ui });
     this.desk = new Desk(plateHalf);
-    this.meshes = TYPES.map(([a, b]) => {
-      const m = new THREE.InstancedMesh(brickGeometry(a, b), material, CAP);
+    this.meshes = TYPES.map((type) => {
+      const m = new THREE.InstancedMesh(pieceGeometry(type), material, CAP);
       m.count = 0; m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.setColorAt(0, _c.set(0xffffff)); scene.add(m); return m;
@@ -62,7 +63,7 @@ export class Show {
   addBrick(t, color, spot) {
     const mesh = this.meshes[t], slot = mesh.count++;
     mesh.setColorAt(slot, _c.set(PALETTE[color])); mesh.instanceColor.needsUpdate = true;
-    const b = { t, a: TYPES[t][0], b: TYPES[t][1], color, mesh, slot, pos: spot.pos.clone(), q: spot.q.clone(), cells: spot.cells, state: 'rest', anim: null };
+    const b = { t, a: TYPES[t].a, b: TYPES[t].b, color, mesh, slot, pos: spot.pos.clone(), q: spot.q.clone(), cells: spot.cells, state: 'rest', anim: null };
     this.desk.mark(b.cells, 1); this.bricks.push(b); this.write(b); return b;
   }
   /** a brick of a size/colour the desk ran out of: comes in from off-screen */
@@ -78,9 +79,9 @@ export class Show {
 
   /** a free resting place on the desk; dir (radians, atan2(z, x)) aims it, r0/spread set how far from the plate */
   findSpot(t, { dir = null, r0 = 14, spread = 10 } = {}) {
-    const [a, b] = TYPES[t];
+    const T = TYPES[t];
     for (let tries = 0; tries < 400; tries++) {
-      const pose = restPose(a, b), yaw = Math.random() * Math.PI * 2, grow = 1 + tries / 40;
+      const pose = restPose(T), yaw = Math.random() * Math.PI * 2, grow = 1 + tries / 40;
       const ang = dir == null ? Math.random() * Math.PI * 2 : dir + gauss() * 0.55 * Math.min(grow, 3);
       const r = r0 + Math.abs(gauss()) * spread * grow;
       const x = Math.cos(ang) * r * 1.45, z = Math.sin(ang) * r * 0.95;   // the desk shows more width than depth
@@ -89,47 +90,67 @@ export class Show {
       if (!cells || !this.desk.free(cells)) continue;
       return { pos: new THREE.Vector3(x, pose.y, z), q: new THREE.Quaternion().setFromAxisAngle(Y, yaw).multiply(pose.q), cells };
     }
-    const pose = restPose(a, b, () => 0);   // desk full: drop it far off-screen
+    const pose = restPose(T, () => 0);   // desk full: drop it far off-screen
     return { pos: new THREE.Vector3((Math.random() - 0.5) * 170, pose.y, -60), q: new THREE.Quaternion(), cells: null };
   }
 
   // ---------- requests ----------
   request(name, model, by = '') { this.queue.push({ name, model, by }); }
   get busy() { return this.phase !== 'idle' || this.queue.length > 0; }
+  /** a design is on its way: loose pieces around the plate start hopping, more eagerly the longer it takes */
+  stir(on) { this.stirSince = on ? (this.stirSince ?? this.time) : null; }
+  stirStep(dt) {
+    const T = this.time, k = Math.min(1, (T - this.stirSince) / 10);
+    if (T - this.stirSince > 90) { this.stirSince = null; return; }   // nothing came: calm down again
+    this.stirAcc = (this.stirAcc || 0) + (4 + 26 * k) * dt;
+    while (this.stirAcc >= 1) {
+      this.stirAcc--;
+      for (let tries = 0; tries < 8; tries++) {
+        const b = this.bricks[Math.floor(Math.random() * this.bricks.length)], d = Math.hypot(b.pos.x, b.pos.z);
+        if (b.state !== 'rest' || b.anim || d < this.plateHalf || d > 34) continue;
+        b.anim = { kind: 'hop', t0: T, dur: 0.28 + Math.random() * 0.2, p0: b.pos.clone(), q0: b.q.clone(), h: 0.25 + Math.random() * (0.4 + 1.1 * k), axis: randomAxis(), amp: Math.random() * 0.5 };
+        break;
+      }
+    }
+  }
   skip() { if (this.phase === 'hold') this.holdEnd = this.time; }
 
   startBuild(job) {
-    const vox = voxelize(job.model);
     const loose = this.bricks.filter((b) => b.state === 'rest');
     const stock = new Map(); for (const b of loose) { const k = b.t + ':' + b.color; stock.set(k, (stock.get(k) || 0) + 1); }
-    const pieces = brickify(vox, (t, c) => stock.get(t + ':' + c) || 0);
+    const pieces = layout(job.model, (t, c) => stock.get(t + ':' + c) || 0);
     if (!pieces.length) return;
-    // build order: layer by layer, shuffled inside a layer
+    this.stirSince = null;
+    // build order: plate row by plate row, shuffled inside a row
     pieces.forEach((p) => (p.r = Math.random()));
-    pieces.sort((p, q) => p.layer - q.layer || p.r - q.r);
+    pieces.sort((p, q) => p.row - q.row || p.r - q.r);
     const free = new Map(); for (const b of loose) { const k = b.t + ':' + b.color; if (!free.has(k)) free.set(k, []); free.get(k).push(b); }
-    const n = pieces.length, gap = THREE.MathUtils.clamp(7.5 / n, 0.022, 0.13);
+    const n = pieces.length, gap = THREE.MathUtils.clamp(7.5 / n, 0.016, 0.13);
     const plan = [];
     pieces.forEach((p, i) => {
-      const home = new THREE.Vector3(p.x0 + p.ax / 2, this.plateTop + p.layer * H + H / 2, p.z0 + p.az / 2);
+      const home = new THREE.Vector3(p.x0 + p.ax / 2, this.plateTop + (p.row + TYPES[p.type].rows / 2) * ROW_H, p.z0 + p.az / 2);
       const list = free.get(p.type + ':' + p.color) || [];
       let best = -1, bestS = Infinity;
       for (let j = 0; j < list.length; j++) { if (list[j].taken) continue; const s = list[j].pos.distanceTo(home) + Math.random() * 10; if (s < bestS) { bestS = s; best = j; } }
       const b = best >= 0 ? list.splice(best, 1)[0] : this.spawn(p.type, p.color, loose);
-      const yaw0 = p.ax >= p.az ? 0 : Math.PI / 2;   // long side along x, or turned to run along z
-      const qa = new THREE.Quaternion().setFromAxisAngle(Y, yaw0), qb = new THREE.Quaternion().setFromAxisAngle(Y, yaw0 + Math.PI);
-      const q1 = b.q.angleTo(qa) <= b.q.angleTo(qb) ? qa : qb;   // a 180° turn looks the same, so take the shorter way round
+      let q1;
+      if (TYPES[p.type].kind === 'slope') q1 = new THREE.Quaternion().setFromAxisAngle(Y, p.yaw);
+      else {
+        const yaw0 = p.ax >= p.az ? 0 : Math.PI / 2;   // long side along x, or turned to run along z
+        const qa = new THREE.Quaternion().setFromAxisAngle(Y, yaw0), qb = new THREE.Quaternion().setFromAxisAngle(Y, yaw0 + Math.PI);
+        q1 = b.q.angleTo(qa) <= b.q.angleTo(qb) ? qa : qb;   // a 180° turn looks the same, so take the shorter way round
+      }
       const d = b.pos.distanceTo(home), dur = THREE.MathUtils.clamp(0.85 + d * 0.02, 0.85, 2.3);
       b.taken = true;
-      plan.push({ b, home, q1, dur, land: 0.4 + i * gap, layer: p.layer, d });
+      plan.push({ b, home, q1, dur, land: 0.4 + i * gap, row: p.row, d });
     });
     let shift = 0; for (const s of plan) shift = Math.max(shift, s.dur - s.land);
     for (const s of plan) {
-      const b = s.b; b.taken = false; this.desk.mark(b.cells, 0); b.cells = null; b.state = 'fly'; b.layer = s.layer; b.home = s.home;
+      const b = s.b; b.taken = false; this.desk.mark(b.cells, 0); b.cells = null; b.state = 'fly'; b.row = s.row; b.home = s.home;
       b.anim = { kind: 'fly', t0: this.time + shift + s.land - s.dur, dur: s.dur, p0: b.pos.clone(), q0: b.q.clone(), q1: s.q1,
         h1: 2.5 + s.d * 0.12 + Math.random() * 1.5, axis: randomAxis(), amp: 0.6 + Math.random() * 1.4 };
     }
-    let top = 0; for (const p of pieces) top = Math.max(top, p.layer + 1);
+    let top = 0; for (const p of pieces) top = Math.max(top, p.row + TYPES[p.type].rows);
     this.build = { job, bricks: plan.map((s) => s.b), top, end: this.time + shift + plan[plan.length - 1].land + 0.25, start: this.time };
     this.phase = 'assemble';
     this.ui?.show(job.name, job.by);
@@ -140,11 +161,11 @@ export class Show {
     for (const b of bricks) {
       let dir = Math.atan2(b.home.z, b.home.x) + gauss() * 0.45;
       if (Math.hypot(b.home.x, b.home.z) < 1.5) dir = Math.random() * Math.PI * 2;
-      const spot = this.findSpot(b.t, { dir, r0: this.plateHalf + 1.5 + b.layer * 0.35, spread: 6 + b.layer * 0.3 });
+      const spot = this.findSpot(b.t, { dir, r0: this.plateHalf + 1.5 + b.row * 0.12, spread: 6 + b.row * 0.1 });
       this.desk.mark(spot.cells, 1); b.cells = spot.cells;
       const flat = Math.hypot(spot.pos.x - b.home.x, spot.pos.z - b.home.z);
       b.state = 'fall';
-      b.anim = { kind: 'fall', t0: this.time + (top - 1 - b.layer) / Math.max(1, top) * 0.45 + Math.random() * 0.2,
+      b.anim = { kind: 'fall', t0: this.time + (top - 1 - b.row) / Math.max(1, top) * 0.45 + Math.random() * 0.2,
         dur: THREE.MathUtils.clamp(1.05 + flat * 0.025, 1.05, 2.0), p0: b.home.clone(), q0: b.q.clone(), p2: spot.pos, q2: spot.q,
         axis: randomAxis(), spin: (4 + Math.random() * 7) * (Math.random() < 0.5 ? -1 : 1), vy: 3 + Math.random() * 6, bounce: 0.3 + Math.random() * 0.6, hit: 0 };
     }
@@ -156,7 +177,8 @@ export class Show {
   update(dt) {
     this.time += dt; const T = this.time;
     if (this.phase === 'idle') {
-      if (!this.queue.length && this.demo && T - this.idleSince > 3.5) this.ui?.demo?.();
+      if (this.stirSince != null) this.stirStep(dt);
+      else if (!this.queue.length && this.demo && T - this.idleSince > 3.5) this.ui?.demo?.();
       if (this.queue.length && T >= this.nextAt) this.startBuild(this.queue.shift());
     } else if (this.phase === 'assemble' && T >= this.build.end) {
       this.phase = 'hold'; this.holdEnd = T + HOLD_S; this.sound.tada();
@@ -177,6 +199,12 @@ export class Show {
   animate(b, T) {
     const A = b.anim, u = (T - A.t0) / A.dur;
     if (u < 0) return;
+    if (A.kind === 'hop') {   // a little jump in place, landing exactly where it was
+      if (u >= 1) { b.pos.copy(A.p0); b.q.copy(A.q0); b.anim = null; this.write(b); this.sound.clack(0.12); return; }
+      b.pos.copy(A.p0); b.pos.y += A.h * 4 * u * (1 - u);
+      b.q.copy(A.q0).premultiply(_w.setFromAxisAngle(A.axis, A.amp * Math.sin(Math.PI * u)));
+      this.write(b); return;
+    }
     if (A.kind === 'fly') {
       if (u >= 1) { b.pos.copy(b.home); b.q.copy(A.q1); b.anim = null; b.state = 'built'; this.write(b); this.sound.click(); return; }
       const e = easeInOut(u), p0 = A.p0, p3 = b.home;
@@ -215,7 +243,7 @@ export class Show {
   updateCamera(dt) {
     let az = 0, ty = 0, dist = 0;
     if (this.build && this.phase !== 'scatter') {
-      const h = this.build.top * H;
+      const h = this.build.top * ROW_H;
       ty = h * 0.45 - 5; dist = (h - 16) * (h > 16 ? 1.6 : 0.7);   // tall models: pull back so the top clears the name card
       if (this.phase === 'assemble') az = 0.2 * smooth(this.build.start, this.build.end, this.time);
       else if (this.phase === 'hold') az = 0.2 - 0.55 * smooth(this.holdEnd - HOLD_S, this.holdEnd, this.time);

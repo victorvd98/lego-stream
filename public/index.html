@@ -145,8 +145,8 @@ function connect(retry = 1000) {
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.type === 'hello') server = { ai: m.ai, mock: m.mock };
     else if (m.type === 'build') request(m.name, m.by, m.model);
-    else if (m.type === 'status') note(`${m.by}: ${m.text}`, 30);
-    else if (m.type === 'rejected') note(`${m.by}: ${m.reason}`, 6);
+    else if (m.type === 'status') { note(`${m.by}: ${m.text}`, 30); show.stir(true); }
+    else if (m.type === 'rejected') { note(`${m.by}: ${m.reason}`, 6); show.stir(false); }
   };
   ws.onclose = () => { server = null; setTimeout(() => connect(Math.min(retry * 1.7, 10000)), retry); };
 }
