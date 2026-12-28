@@ -1,47 +1,30 @@
-# Chat-driven 3D shows (three.js + AI)
+# lego-stream
 
-Stream viewers name an object, an AI agent models it live in three.js, and a physical machine deals with it. One repo, two shows that share the whole pipeline:
+A live-stream scene: loose toy bricks lie scattered on a wooden desk. When a viewer names something ("lamp"), the bricks lift off the desk and snap themselves together into it on a baseplate, stay up for a few seconds, then shake apart and tumble back across the desk.
 
-| Show | Command | Chat | Port | What happens to the item |
-|---|---|---|---|---|
-| **Microwave** | `npm run microwave` | `!mw <item>` | 8123 | sparks, explodes, melts, burns, pops... |
-| **Hydraulic press** | `npm run hydraulic-press` | `!hp <item>` | 8130 | flattens, crumples, shatters, squirts, bounces back, or resists |
-
-Both can run at the same time (different ports and chat prefixes), even on one Twitch channel.
+The 3D scene runs on its own. The AI step (turning any name into a model) is not wired up yet: for now the page knows nine built-in models: lamp, house, tree, duck, rocket, mushroom, mug, car and heart.
 
 ## Run
 ```bash
 npm install
-cp .env.example .env              # then put your key in .env (git-ignored). OPENAI_API_KEY=...  (or ANTHROPIC_API_KEY / `ant auth login`)
-
-npm run microwave                 # or: npm run hydraulic-press
-npm run microwave:cheap           # testing: gpt-6-luna, 2 previews, max 30 NEW items/day, no per-user cooldown
-npm run microwave:stream          # going live: gpt-6.1-terra builder (~$0.05 per NEW item), max 40 new items/day
-npm run microwave:mock            # no API calls: canned items, to test the pipeline
-npm run microwave:claude          # cheap preset on Claude Haiku
+npm start
 ```
-Every `microwave*` script has a `hydraulic-press*` twin (`npm run hydraulic-press:stream`, ...). The old short names (`npm start`, `npm run cheap`, `npm run stream`, `npm run mock`) still work and run the microwave.
+Open http://127.0.0.1:8140/?dev in Chrome for the test controls: a text box, one button per model, "Scatter now", a demo toggle and a sound toggle. Drag to orbit, scroll to zoom.
+Without `?dev` the page is the clean stream view (graphics only). `?demo` builds random models whenever the desk is idle, and `?mute` starts without sound.
+The page also works without the server (any static file server pointed at `public/`), just without chat.
 
-Open http://127.0.0.1:8123 (microwave) or http://127.0.0.1:8130 (press) in Chrome. That is the stream view (graphics only, nothing clickable); add `?dev` for the test controls (text box, item buttons, sound toggles, orbit the camera). `?music=0` turns the elevator music off. Needs Node 22.9+ and Google Chrome or Chromium (previews render in headless Chrome; set `CHROME_PATH` if it isn't found automatically). Works on macOS and Linux.
+## Chat
+Set `TWITCH_CHANNEL=yourchannel` in `.env` (Twitch chat is read anonymously, no key needed), or `YOUTUBE_API_KEY` + `YOUTUBE_VIDEO_ID` for YouTube. Viewers type `!build lamp` (change the prefix with `CHAT_PREFIX`; empty = every message counts).
+Anything else can send requests too: `POST http://127.0.0.1:8140/api/request` with `{"name": "lamp", "by": "viewer_name"}` (header `x-token` if `REQUEST_TOKEN` is set).
+OBS: Browser Source → http://127.0.0.1:8140, 1920x1080, "Control audio via OBS" ticked.
 
-## Going live (chat)
-Set `TWITCH_CHANNEL=yourchannel` in `.env` (Twitch chat is read anonymously, no key needed), or `YOUTUBE_API_KEY` + `YOUTUBE_VIDEO_ID` for YouTube. Then `npm run microwave:stream` (or `hydraulic-press:stream`).
-Viewers type `!mw rubber duck` / `!hp rubber duck` (override with `CHAT_PREFIX`; empty = every message). OBS: Browser Source -> the show's address above, 1920x1080, "Control audio via OBS" ticked.
-
-## Feeding it (n8n or anything)
-`POST http://127.0.0.1:<port>/api/request` with `{"name": "rubber duck", "by": "viewer_name"}` (header `x-token` if `REQUEST_TOKEN` is set).
-Pipeline: guard (is it a safe, physical object that fits the show?) -> cache -> agent builds + previews + submits -> WebSocket `/ws` -> stage plays the show.
-
-## How it is organised
-- `games/<show>/` - that show's scene (`index.html`), stage sequence, effects and built-in test items.
-- Project root - everything shared: `toolkit.js` (helpers the AI uses), the item sandbox, `sfx.js` (synthesised sounds + music), `client.js`, three.js.
-- `server/` - the shared server. `server/games.js` holds what differs per show (physical tags, prompt wording, port, chat prefix). Pick the show with the `GAME` env var (the npm scripts do it for you).
-- `server/cache/<show>/` - built items, so repeats cost nothing. Each show has its own cache because the physical tags differ.
-- Adding a third show = a new `games/<id>/` folder plus an entry in `server/games.js`.
-
-Physical tags: the microwave uses metal, foil, sealed_liquid, pressurized, explosive, flammable, meltable, popping, water_rich. The press uses one body behaviour (soft, hollow, brittle, springy, hard) plus extras (liquid, pressurized, powdery, metal).
+## How it works
+- `public/models.js` describes each object as a few voxel shapes in JSON (`box`, `cyl`, `cone`, `ball`, `voxels`, each with a colour and an add/cut/paint mode) on the 24x24-stud baseplate grid. This is the format the AI will write.
+- The same file turns those voxels into a brick layout, layer by layer: it uses the biggest bricks that fit and alternates their direction per layer, so the joints overlap like a real build. It prefers bricks that are actually lying on the desk, so the loose bricks really are what the model is built from.
+- `public/show.js` runs the show: picks the matching loose bricks, flies them onto their spots (bottom layer first), holds the model up, then shakes it and throws every brick to a free place on the desk (a coarse grid keeps them from landing inside each other).
+- `public/bricks.js` holds brick geometry (studs, bevels, the underside), the colour palette and the ways a loose brick can lie. All bricks of one size are a single instanced mesh, so 800+ bricks render in a few draw calls.
+- `public/sound.js` synthesises the click, clatter, rumble and the little fanfare when a model is done.
+- `server/` holds the stream server (static files, `/api/request`, WebSocket `/ws`) and the Twitch/YouTube chat readers. `llm.js` and `guard.js` (a content check on viewer requests) are kept for the AI step and are not used yet.
 
 ## Config (env)
-`GAME` (microwave|press) · `LLM_PROVIDER` (openai|anthropic) · `GUARD_MODEL` / `AGENT_MODEL` (OpenAI: gpt-6-luna for both by default (run `npm run models` to see what your key can use); Claude: haiku-5-5 / opus-5-5) · `AGENT_EFFORT` · `FALLBACKS=0` (Claude only) · `USER_COOLDOWN_S` (20; requests typed on the page itself skip it) · `MAX_PENDING` (10) · `PORT` · `REQUEST_TOKEN` · `AGENT_MAX_TURNS` · `AGENT_MAX_PREVIEWS` (5) · `MAX_BUILDS_PER_DAY` (0 = unlimited; cached items always play). The log prints an estimated cost per build.
-
-AI-written item code runs only inside a sandboxed, network-less iframe and comes back as plain JSON.
+`PORT` (8140) · `HOST` · `CHAT_PREFIX` (`!build`) · `USER_COOLDOWN_S` (20, per chat user) · `REQUEST_TOKEN` · `TWITCH_CHANNEL` · `YOUTUBE_API_KEY` / `YOUTUBE_VIDEO_ID` / `CHAT_POLL_MS`.

@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Brick Builder</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #120d09; overflow: hidden; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  canvas { display: block; }
+  html, body { cursor: none; user-select: none; }
+  .dev, .dev body { cursor: auto; }
+  #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 48%, rgba(0,0,0,0) 45%, rgba(0,0,0,0.5) 100%); }
+  #card { position: fixed; left: 50%; top: 5.5vh; transform: translate(-50%, -16px); opacity: 0; transition: opacity .45s, transform .45s cubic-bezier(.2,1.4,.4,1);
+    background: #f2cd37; color: #1b2a34; padding: 1.1vh 2.4vh 1.2vh; border-radius: 1.2vh; box-shadow: 0 .5vh 0 #b8951b, 0 1.2vh 3vh rgba(0,0,0,.45); text-align: center; pointer-events: none; }
+  #card.on { opacity: 1; transform: translate(-50%, 0); }
+  #card .name { font-weight: 900; font-size: 5.2vh; letter-spacing: .04em; text-transform: uppercase; line-height: 1; }
+  #card .by { font-size: 1.9vh; font-weight: 600; margin-top: .6vh; opacity: .75; }
+  #card .by:empty { display: none; }
+  #note { position: fixed; left: 50%; bottom: 4vh; transform: translateX(-50%); color: #f4eadb; background: rgba(20,14,9,.7); padding: .8vh 1.8vh; border-radius: 1vh; font-size: 2vh; opacity: 0; transition: opacity .4s; pointer-events: none; white-space: nowrap; }
+  #note.on { opacity: 1; }
+  #queue { position: fixed; right: 2.2vh; top: 2.2vh; color: #e9dcc8; font-size: 1.8vh; text-align: right; text-shadow: 0 1px 3px #000; pointer-events: none; line-height: 1.5; }
+  #dev { position: fixed; left: 12px; bottom: 12px; display: none; gap: 6px; flex-wrap: wrap; max-width: 760px; align-items: center; }
+  .dev #dev { display: flex; }
+  #dev input { font: inherit; font-size: 14px; padding: 7px 10px; border-radius: 8px; border: 1px solid #5a4b3b; background: #231a12; color: #f4eadb; width: 190px; }
+  #dev button { font: inherit; font-size: 13px; padding: 7px 10px; border-radius: 8px; border: 0; background: #f2cd37; color: #1b2a34; font-weight: 700; cursor: pointer; box-shadow: 0 2px 0 #b8951b; }
+  #dev button.alt { background: #3a2e22; color: #e9dcc8; box-shadow: 0 2px 0 #1d1610; }
+  #dev #msg { color: #e9dcc8; font-size: 13px; width: 100%; min-height: 1em; }
+</style>
+<script>if (/[?&]dev\b/.test(location.search)) document.documentElement.classList.add('dev');</script>
+</head>
+<body>
+<div id="vignette"></div>
+<div id="card"><div class="name"></div><div class="by"></div></div>
+<div id="queue"></div><div id="note"></div>
+<div id="dev"><div id="msg">Dev mode: drag to orbit, scroll to zoom</div><input id="ask" placeholder="type an object, Enter"><span id="buttons"></span>
+  <button class="alt" id="skip">Scatter now</button><button class="alt" id="demo">Demo: off</button><button class="alt" id="mute">Sound: on</button></div>
+<script type="importmap">{ "imports": { "three": "./three.module.js" } }</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from './RoomEnvironment.js';
+import { RoundedBoxGeometry } from './RoundedBoxGeometry.js';
+import { STUD_R, STUD_H } from './bricks.js';
+import { MODELS, findModel } from './models.js';
+import { Show } from './show.js';
+import { Sound } from './sound.js';
+
+const params = new URLSearchParams(location.search), DEV = params.has('dev');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x120d09);
+scene.fog = new THREE.Fog(0x120d09, 95, 190);
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.5, 400);
+
+// ---------- light: a warm desk-lamp pool on a dark room ----------
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.add(new THREE.HemisphereLight(0xfff1dc, 0x2a1c12, 0.5));
+const key = new THREE.SpotLight(0xffe7c4, 6000, 0, 0.62, 0.75, 2);
+key.position.set(-22, 78, 38); key.target.position.set(0, 0, -2); scene.add(key, key.target);
+key.castShadow = true; key.shadow.mapSize.set(4096, 4096); key.shadow.camera.near = 30; key.shadow.camera.far = 170;
+key.shadow.bias = -0.00012; key.shadow.normalBias = 0.03; key.shadow.radius = 4;
+const fill = new THREE.DirectionalLight(0xbfd4ff, 0.45); fill.position.set(40, 30, 60); scene.add(fill);
+const rim = new THREE.DirectionalLight(0xffd9a8, 0.6); rim.position.set(10, 25, -70); scene.add(rim);
+
+// ---------- wooden desk ----------
+function rng(seed) { let s = (seed * 2654435761) >>> 0 || 1; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; }
+function woodTexture() {
+  const W = 2048, Hh = 1024, r = rng(9), paint = (col) => {
+    const c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d');
+    g.fillStyle = col ? '#7a4a2a' : '#8c8c8c'; g.fillRect(0, 0, W, Hh);
+    for (let i = 0; i < 900; i++) {   // grain: long wavy lines, wrapped so the texture tiles
+      const y = r() * Hh, amp = 2 + r() * 14, ph = r() * 6.28, f = (1 + Math.floor(r() * 3)) * 2 * Math.PI / W, light = r() < 0.45;
+      const a = 0.04 + r() * 0.16, w = 0.6 + r() * r() * 5;
+      g.strokeStyle = col ? (light ? `rgba(214,150,92,${a})` : `rgba(48,24,10,${a * 1.2})`) : (light ? `rgba(70,70,70,${a})` : `rgba(200,200,200,${a})`);
+      g.lineWidth = w; g.beginPath();
+      for (let x = 0; x <= W; x += 16) { const yy = y + Math.sin(x * f + ph) * amp + Math.sin(x * f * 3.1 + ph * 2) * amp * 0.25; x ? g.lineTo(x, yy) : g.moveTo(x, yy); }
+      g.stroke();
+    }
+    for (let i = 0; i < 14; i++) {   // a few darker knots
+      const x = r() * W, y = r() * Hh, rx = 10 + r() * 28, ry = rx * (0.35 + r() * 0.2);
+      for (let k = 6; k > 0; k--) { g.strokeStyle = col ? `rgba(55,28,12,${0.12 + 0.05 * k})` : 'rgba(60,60,60,0.2)'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(x, y, rx * k / 6 + 8, ry * k / 6 + 2, 0, 0, 6.28); g.stroke(); }
+    }
+    const img = g.getImageData(0, 0, W, Hh), d = img.data;
+    for (let i = 0; i < d.length; i += 4) { const n = (r() - 0.5) * 10; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+    g.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.repeat.set(3, 3);
+    if (col) t.colorSpace = THREE.SRGBColorSpace; return t;
+  };
+  return { map: paint(true), rough: paint(false) };
+}
+{
+  const wood = woodTexture();
+  const desk = new THREE.Mesh(new THREE.PlaneGeometry(260, 200), new THREE.MeshStandardMaterial({ map: wood.map, roughnessMap: wood.rough, roughness: 0.75, bumpMap: wood.rough, bumpScale: 0.6, envMapIntensity: 0.35 }));
+  desk.rotation.x = -Math.PI / 2; desk.position.z = -20; desk.receiveShadow = true; scene.add(desk);
+}
+
+// ---------- shared plastic ----------
+const plastic = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.35, clearcoatRoughness: 0.25, envMapIntensity: 0.8 });
+
+// ---------- baseplate the models are built on ----------
+const PLATE = 24, PLATE_H = 0.32, plateTop = PLATE_H;
+{
+  const pm = new THREE.MeshPhysicalMaterial({ color: 0x237841, roughness: 0.35, clearcoat: 0.25, envMapIntensity: 0.7 });
+  const plate = new THREE.Mesh(new RoundedBoxGeometry(PLATE, PLATE_H, PLATE, 2, 0.08), pm);
+  plate.position.y = PLATE_H / 2; plate.castShadow = plate.receiveShadow = true; scene.add(plate);
+  const studs = new THREE.InstancedMesh(new THREE.CylinderGeometry(STUD_R, STUD_R, STUD_H, 20), pm, PLATE * PLATE);
+  const m = new THREE.Matrix4(); let n = 0;
+  for (let i = 0; i < PLATE; i++) for (let k = 0; k < PLATE; k++) studs.setMatrixAt(n++, m.makeTranslation(i - PLATE / 2 + 0.5, PLATE_H + STUD_H / 2, k - PLATE / 2 + 0.5));
+  studs.castShadow = studs.receiveShadow = true; scene.add(studs);
+}
+
+// ---------- show ----------
+const sound = new Sound();
+const card = document.getElementById('card'), queueEl = document.getElementById('queue');
+const ui = {
+  show(name, by) { card.querySelector('.name').textContent = name; card.querySelector('.by').textContent = by ? `requested by ${by}` : ''; card.classList.add('on'); },
+  hide() { card.classList.remove('on'); },
+  demo() { const names = Object.keys(MODELS); request(names[Math.floor(Math.random() * names.length)], ''); },
+};
+const show = new Show({ scene, material: plastic, plateTop, plateHalf: PLATE / 2, sound, ui });
+show.demo = params.has('demo');
+
+/** Queue an object by name. Returns false when there is no model for it yet. A model object (same JSON format as models.js) skips the lookup. */
+function request(name, by = '', model = null) {
+  if (!model) { const hit = findModel(name); if (!hit) return false; name = hit.name; model = hit.model; }
+  show.request(name, model, by); renderQueue(); return true;
+}
+function renderQueue() { queueEl.innerHTML = show.queue.slice(0, 6).map((j) => `next: <b>${j.name}</b>${j.by ? ' · ' + j.by : ''}`).join('<br>'); }
+window.lego = { request, show, models: Object.keys(MODELS) };
+
+// ---------- notes + server connection (chat requests arrive over /ws; the page also works opened on its own) ----------
+const noteEl = document.getElementById('note'); let noteTimer = 0;
+function note(text, sec = 4) { noteEl.textContent = text; noteEl.classList.add('on'); clearTimeout(noteTimer); noteTimer = setTimeout(() => noteEl.classList.remove('on'), sec * 1000); }
+function connect(retry = 1000) {
+  let ws; try { ws = new WebSocket(params.get('ws') || location.origin.replace(/^http/, 'ws') + '/ws'); } catch { return; }
+  ws.onopen = () => { retry = 1000; };
+  ws.onmessage = (e) => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m.type === 'request' && !request(m.name, m.by)) note(`${m.by}: no model for "${m.name}" yet`);
+  };
+  ws.onclose = () => setTimeout(() => connect(Math.min(retry * 1.7, 10000)), retry);
+}
+if (location.protocol.startsWith('http')) connect();
+
+// ---------- dev controls ----------
+if (DEV) {
+  const msg = document.getElementById('msg'), ask = document.getElementById('ask'), btns = document.getElementById('buttons');
+  const go = (t) => { msg.textContent = request(t, 'dev') ? `queued "${t}"` : `no model for "${t}" yet (the AI will build those later)`; };
+  ask.addEventListener('keydown', (e) => { if (e.key === 'Enter' && ask.value.trim()) { go(ask.value.trim()); ask.value = ''; } e.stopPropagation(); });
+  for (const n of Object.keys(MODELS)) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => go(n); btns.appendChild(b); }
+  document.getElementById('skip').onclick = () => show.skip();
+  const demoB = document.getElementById('demo'); const setDemo = (v) => { show.demo = v; demoB.textContent = `Demo: ${v ? 'on' : 'off'}`; }; setDemo(show.demo);
+  demoB.onclick = () => setDemo(!show.demo);
+  const muteB = document.getElementById('mute'); muteB.onclick = () => { sound.setMuted(!sound.muted); muteB.textContent = `Sound: ${sound.muted ? 'off' : 'on'}`; };
+}
+
+// ---------- camera ----------
+let az = 0, el = 0.5, dist = 72;
+const target = new THREE.Vector3(0, 6, 0);
+let drag = false, lx = 0, ly = 0;
+if (DEV) {
+  const c = renderer.domElement;
+  c.addEventListener('pointerdown', (e) => { drag = true; lx = e.clientX; ly = e.clientY; c.setPointerCapture(e.pointerId); });
+  c.addEventListener('pointermove', (e) => { if (!drag) return; az -= (e.clientX - lx) * 0.005; el = THREE.MathUtils.clamp(el + (e.clientY - ly) * 0.004, 0.08, 1.35); lx = e.clientX; ly = e.clientY; });
+  c.addEventListener('pointerup', () => { drag = false; });
+  c.addEventListener('wheel', (e) => { dist = THREE.MathUtils.clamp(dist + e.deltaY * 0.05, 25, 150); e.preventDefault(); }, { passive: false });
+}
+function updateCamera(t) {
+  const A = az + show.cam.az + Math.sin(t * 0.13) * 0.03, E = el + Math.sin(t * 0.17) * 0.01, D = dist + show.cam.dist, ty = target.y + show.cam.ty;
+  camera.position.set(D * Math.sin(A) * Math.cos(E), ty + D * Math.sin(E), D * Math.cos(A) * Math.cos(E));
+  camera.lookAt(0, ty, 0);
+}
+function fit() { camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1.4 ? 30 * 1.4 / Math.max(camera.aspect, 0.6) : 30; camera.updateProjectionMatrix(); }
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); fit(); });
+fit();
+
+// ---------- loop ----------
+const clock = new THREE.Clock(); let elapsed = 0;
+function step(dt) { elapsed += dt; show.update(dt); renderQueue(); updateCamera(elapsed); }
+function tick() { step(Math.min(clock.getDelta(), 0.05)); renderer.render(scene, camera); requestAnimationFrame(tick); }
+window.__advance = (sec) => { for (let i = 0; i < Math.round(sec * 60); i++) step(1 / 60); renderer.render(scene, camera); };   // debug: run time forward without waiting
+tick();
+</script>
+</body>
+</html>
