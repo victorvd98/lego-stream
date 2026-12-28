@@ -1,0 +1,32 @@
+{
+  "name": "lego-stream",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "microwave": "node scripts/run.mjs microwave",
+    "microwave:mock": "node scripts/run.mjs microwave mock",
+    "microwave:cheap": "node scripts/run.mjs microwave cheap",
+    "microwave:claude": "node scripts/run.mjs microwave claude",
+    "microwave:stream": "node scripts/run.mjs microwave stream",
+    "hydraulic-press": "node scripts/run.mjs press",
+    "hydraulic-press:mock": "node scripts/run.mjs press mock",
+    "hydraulic-press:cheap": "node scripts/run.mjs press cheap",
+    "hydraulic-press:claude": "node scripts/run.mjs press claude",
+    "hydraulic-press:stream": "node scripts/run.mjs press stream",
+    "start": "node scripts/run.mjs microwave",
+    "mock": "node scripts/run.mjs microwave mock",
+    "cheap": "node scripts/run.mjs microwave cheap",
+    "cheap:claude": "node scripts/run.mjs microwave claude",
+    "stream": "node scripts/run.mjs microwave stream",
+    "models": "node --env-file-if-exists=.env scripts/models.mjs"
+  },
+  "engines": {
+    "node": ">=22.9"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "openai": "^7.82.1",
+    "playwright-core": "^1.66.1",
+    "ws": "^8.23.4"
+  }
+}

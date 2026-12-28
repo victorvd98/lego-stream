@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hydraulic Press</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #141516; overflow: hidden; font-family: system-ui, sans-serif; }
+  canvas { display: block; }
+  html, body { cursor: none; user-select: none; }
+  .dev, .dev body { cursor: auto; }
+  #fx { position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 25%, rgba(0,0,0,0.55) 100%); }
+  #grain { position: fixed; inset: 0; pointer-events: none; opacity: 0.05; mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1.2 -0.1'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+  #hint { position: fixed; bottom: 14px; left: 0; right: 0; text-align: center; color: #6b655c; font-size: 13px; pointer-events: none; }
+</style>
+<script>if (/[?&]dev\b/.test(location.search)) document.documentElement.classList.add('dev');</script>
+</head>
+<body>
+<div id="fx"></div><div id="grain"></div>
+<div id="hint">Dev mode: drag to orbit · scroll to zoom</div>
+<script type="importmap">{ "imports": { "three": "./three.module.js" } }</script>
+<script type="module">
+import * as THREE from './three.module.js';
+import { RoundedBoxGeometry } from './RoundedBoxGeometry.js';
+import { RoomEnvironment } from './RoomEnvironment.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x141516);
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 100);
+
+// ---------- lights ----------
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.add(new THREE.HemisphereLight(0xdfe4ea, 0x161719, 0.3));
+const key = new THREE.DirectionalLight(0xfff4e8, 2.4);   // soft key from above, slightly in front
+key.position.set(1.0, 8, 5.5); key.target.position.set(0, 1.6, 0); scene.add(key.target);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -4.5, right: 4.5, top: 4.5, bottom: -4.5, near: 1, far: 20 });
+key.shadow.radius = 6; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
+scene.add(key);
+{ const bounce = new THREE.DirectionalLight(0xcfd3d8, 0.7); bounce.position.set(0, -3, 2.5); scene.add(bounce); }   // light thrown back up off the bed: keeps the platen's underside from going pitch black
+for (const sx of [-1, 1]) { const rim = new THREE.DirectionalLight(0xd6deea, 0.45); rim.position.set(sx * 6, 3, 2.5); scene.add(rim); }   // side lights to catch the frame edges
+
+// ---------- procedural worn steel ----------
+// One seeded painter draws the colour map and a matching roughness map (bright scratches = polished = smoother,
+// rust = rougher). Everything tiles seamlessly; boxes get box-projected UVs so scratches keep a constant size.
+function rng(seed) { let s = (seed * 2654435761) >>> 0 || 1; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; }
+function wrapDraw(size, x, y, r, fn) { for (const ox of [0, -size, size]) for (const oy of [0, -size, size]) { if ((ox && Math.abs(x + ox - size / 2) > size / 2 + r) || (oy && Math.abs(y + oy - size / 2) > size / 2 + r)) continue; fn(x + ox, y + oy); } }
+function wornSteel({ size = 1024, tone = [118, 120, 124], rust = 0.5, scratches = 1, polish = 0, seed = 1 } = {}) {
+  const paint = (col) => {
+    const r = rng(seed), c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d');
+    const rough0 = Math.round(165 - polish * 75);
+    g.fillStyle = col ? `rgb(${tone.join(',')})` : `rgb(${rough0},${rough0},${rough0})`; g.fillRect(0, 0, size, size);
+    for (let i = 0; i < 240; i++) {   // large soft mottling
+      const x = r() * size, y = r() * size, rad = size * (0.03 + r() * 0.12), dark = r() < 0.55, a = 0.04 + r() * 0.08;
+      wrapDraw(size, x, y, rad, (px, py) => { const gr = g.createRadialGradient(px, py, 0, px, py, rad); const v = dark ? '0,0,0' : '255,255,255'; gr.addColorStop(0, `rgba(${v},${col ? a : a * 0.8})`); gr.addColorStop(1, `rgba(${v},0)`); g.fillStyle = gr; g.fillRect(px - rad, py - rad, rad * 2, rad * 2); });
+    }
+    const img = g.getImageData(0, 0, size, size), d = img.data;   // fine grain
+    for (let i = 0; i < d.length; i += 4) { const n = (r() - 0.5) * (col ? 16 : 26); d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+    g.putImageData(img, 0, 0);
+    const N = Math.round(2000 * scratches);   // scratches, mostly near-horizontal like handling marks
+    for (let i = 0; i < N; i++) {
+      const x = r() * size, y = r() * size, len = size * (0.004 + r() * r() * 0.07), ang = r() < 0.7 ? (r() - 0.5) * 0.7 : r() * Math.PI, light = r() < 0.62, a = 0.05 + r() * 0.22, w = 0.4 + r() * 1.3, bend = (r() - 0.5) * len * 0.3;
+      g.strokeStyle = col ? (light ? `rgba(235,236,238,${a})` : `rgba(18,18,20,${a})`) : (light ? `rgba(20,20,20,${a})` : `rgba(235,235,235,${a * 0.5})`);
+      g.lineWidth = w;
+      wrapDraw(size, x, y, len, (px, py) => { g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px + Math.cos(ang) * len / 2 - Math.sin(ang) * bend, py + Math.sin(ang) * len / 2 + Math.cos(ang) * bend, px + Math.cos(ang) * len, py + Math.sin(ang) * len); g.stroke(); });
+    }
+    const clusters = Math.round(60 * rust);   // rust spots and pits, in clusters
+    for (let i = 0; i < clusters; i++) {
+      const cx = r() * size, cy = r() * size, cr = size * (0.01 + r() * 0.05), n = 8 + Math.floor(r() * 40);
+      for (let k = 0; k < n; k++) {
+        const a = r() * 6.283, dd = Math.pow(r(), 1.6) * cr, x = cx + Math.cos(a) * dd, y = cy + Math.sin(a) * dd, rad = 1.5 + r() * r() * 14, al = 0.12 + r() * 0.45, pit = r() < 0.2;
+        const al2 = al * (pit ? 0.8 : 0.45), rc = pit ? '30,24,20' : `${72 + r() * 30 | 0},${44 + r() * 16 | 0},${26 + r() * 10 | 0}`;
+        wrapDraw(size, x, y, rad, (px, py) => {
+          if (!col) { g.fillStyle = `rgba(255,255,255,${al2})`; g.beginPath(); g.arc(px, py, rad, 0, 6.283); g.fill(); return; }
+          const gr = g.createRadialGradient(px, py, 0, px, py, rad); gr.addColorStop(0, `rgba(${rc},${al2})`); gr.addColorStop(1, `rgba(${rc},0)`);
+          g.fillStyle = gr; g.fillRect(px - rad, py - rad, rad * 2, rad * 2);
+        });
+      }
+    }
+    for (let i = 0; i < 70 * rust; i++) {   // grime run-off streaks
+      const x = r() * size, y = r() * size, len = size * (0.05 + r() * 0.25), w = 2 + r() * 10, a = 0.03 + r() * 0.06;
+      wrapDraw(size, x, y + len / 2, len, (px, py) => { const gr = g.createLinearGradient(px, py - len / 2, px, py + len / 2); gr.addColorStop(0, `rgba(${col ? '40,32,26' : '255,255,255'},${a})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(px - w / 2, py - len / 2, w, len); });
+    }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (col) t.colorSpace = THREE.SRGBColorSpace; return t;
+  };
+  return { map: paint(true), rough: paint(false) };
+}
+function steelMat(opts, { metal = 0.85, bump = 0.5 } = {}) {
+  const t = wornSteel(opts);
+  return new THREE.MeshStandardMaterial({ color: 0xffffff, map: t.map, roughnessMap: t.rough, roughness: 1, metalness: metal, bumpMap: t.map, bumpScale: bump });
+}
+/** same material with its textures repeated ru x rv times (for cylinders, whose UVs wrap once around) */
+function tiled(mat, ru, rv) {
+  const m = mat.clone();
+  for (const k of ['map', 'roughnessMap', 'bumpMap']) if (m[k]) { m[k] = m[k].clone(); m[k].repeat.set(ru, rv); m[k].needsUpdate = true; }
+  return m;
+}
+/** box-project UVs from the geometry's own coordinates, s = texture tiles per world unit */
+function boxUV(geo, s = 0.45) {
+  const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+    let u, v; if (ax >= ay && ax >= az) { u = p.getZ(i); v = p.getY(i); } else if (ay >= az) { u = p.getX(i); v = p.getZ(i); } else { u = p.getX(i); v = p.getY(i); }
+    uv.setXY(i, u * s + 0.37, v * s + 0.61);
+  }
+  uv.needsUpdate = true; return geo;
+}
+function hazardTexture() {
+  const size = 256, c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'), r = rng(41);
+  g.fillStyle = '#e2ac10'; g.fillRect(0, 0, size, size);
+  g.fillStyle = '#141414';
+  for (let o = -2 * size; o < 2 * size; o += 128) { g.beginPath(); g.moveTo(o, 0); g.lineTo(o + 64, 0); g.lineTo(o + 64 + size, size); g.lineTo(o + size, size); g.fill(); }
+  for (let i = 0; i < 500; i++) {   // wear: scratches, chips down to the steel, grime
+    const x = r() * size, y = r() * size, len = 3 + r() * 30, ang = (r() - 0.5) * 0.8, a = 0.1 + r() * 0.35;
+    g.strokeStyle = r() < 0.6 ? `rgba(200,200,195,${a})` : `rgba(10,10,10,${a})`; g.lineWidth = 0.5 + r();
+    wrapDraw(size, x, y, len, (px, py) => { g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(ang) * len, py + Math.sin(ang) * len); g.stroke(); });
+  }
+  for (let i = 0; i < 90; i++) { const x = r() * size, y = r() * size, rad = 0.6 + r() * r() * 5; g.fillStyle = `rgba(${120 + r() * 30 | 0},${118 + r() * 20 | 0},${112 + r() * 10 | 0},${0.5 + r() * 0.5})`; wrapDraw(size, x, y, rad, (px, py) => { g.beginPath(); g.arc(px, py, rad, 0, 6.283); g.fill(); }); }
+  for (let i = 0; i < 40; i++) { const x = r() * size, y = r() * size, rad = 8 + r() * 30; wrapDraw(size, x, y, rad, (px, py) => { const gr = g.createRadialGradient(px, py, 0, px, py, rad); gr.addColorStop(0, `rgba(40,30,20,${0.08 + r() * 0.1})`); gr.addColorStop(1, 'rgba(40,30,20,0)'); g.fillStyle = gr; g.fillRect(px - rad, py - rad, rad * 2, rad * 2); }); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+function machinedFace() {   // the platen's underside: fine concentric turning marks
+  const size = 1024, c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'), r = rng(77);
+  g.fillStyle = 'rgb(128,130,134)'; g.fillRect(0, 0, size, size);
+  for (let rad = 4; rad < size / 2; rad += 1.5 + r() * 2) { const v = 105 + r() * 55 | 0; g.strokeStyle = `rgba(${v},${v + 1},${v + 4},${0.25 + r() * 0.4})`; g.lineWidth = 0.7 + r(); g.beginPath(); g.arc(size / 2, size / 2, rad, 0, 6.283); g.stroke(); }
+  for (let i = 0; i < 500; i++) { const x = r() * size, y = r() * size, len = 4 + r() * r() * 70, ang = r() * 6.28; g.strokeStyle = r() < 0.6 ? `rgba(230,230,232,${0.06 + r() * 0.2})` : `rgba(25,25,25,${0.06 + r() * 0.2})`; g.lineWidth = 0.5 + r(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+// ---------- materials ----------
+const frameMat = steelMat({ tone: [78, 80, 84], rust: 0.7, scratches: 1.4, seed: 3 }, { metal: 0.8, bump: 0.7 });
+const darkMat = steelMat({ tone: [58, 60, 64], rust: 0.7, scratches: 0.9, seed: 5 }, { metal: 0.75, bump: 0.6 });
+const bedMat = steelMat({ tone: [120, 122, 126], rust: 0.55, scratches: 1.4, seed: 7 }, { metal: 0.85, bump: 0.5 });
+const platenMat = steelMat({ tone: [126, 128, 132], rust: 0.45, scratches: 1.2, seed: 11 }, { metal: 0.88, bump: 0.5 });
+const rodMat = steelMat({ tone: [150, 153, 158], rust: 0.12, scratches: 0.7, polish: 1, seed: 13 }, { metal: 0.95, bump: 0.25 });
+const hazardMat = new THREE.MeshStandardMaterial({ map: hazardTexture(), roughness: 0.6, metalness: 0.15 });
+const faceMat = new THREE.MeshStandardMaterial({ map: machinedFace(), roughness: 0.38, metalness: 0.9 });
+const boltMat = steelMat({ tone: [84, 86, 90], rust: 1.4, scratches: 0.6, seed: 19 }, { metal: 0.8, bump: 0.3 });
+
+// ---------- workshop: near-black wall and floor ----------
+{
+  const wallTex = wornSteel({ size: 512, tone: [40, 41, 44], rust: 0.2, scratches: 0.15, seed: 23 });
+  wallTex.map.repeat.set(6, 3);
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(30, 15), new THREE.MeshStandardMaterial({ map: wallTex.map, color: 0x34363a, roughness: 0.95, metalness: 0 }));
+  wall.position.set(0, 6, -3.0); wall.receiveShadow = true; scene.add(wall);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 12), new THREE.MeshStandardMaterial({ color: 0x1d1e20, roughness: 0.9 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.z = 3; floor.receiveShadow = true; scene.add(floor);
+}
+
+// ---------- hydraulic press ----------
+const press = new THREE.Group(); scene.add(press);
+const box = (w, h, d, mat, x, y, z, r = 0.03, parent = press) => {
+  const m = new THREE.Mesh(boxUV(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, Math.min(w, h, d) / 2 - 0.001))), mat);
+  m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m;
+};
+const tube = (rTop, rBot, h, mat, x, y, z, parent = press, { seg = 96, open = false, tile = 0.45 } = {}) => {
+  const r = Math.max(rTop, rBot), m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, seg, 1, open), tile ? tiled(mat, Math.max(1, Math.round(2 * Math.PI * r * tile)), Math.max(0.05, h * tile)) : mat);
+  m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m;
+};
+const bedTop = 1.0, platRest = bedTop + 1.0, bedW = 4.2, bedD = 1.7, platR = 1.1, platH = 0.5;
+const postX = 2.65;                         // column centres; their inner faces sit just past the bed's ends
+const cylY = platRest + platH + 0.36;       // underside of the fixed cylinder (hazard collar)
+// frame: two heavy columns, a crossbeam, bolted plates at the feet
+for (const sx of [-1, 1]) {
+  box(0.6, 5.6, 0.75, frameMat, sx * postX, 2.8, 0, 0.025);
+  box(0.46, 0.62, 0.05, frameMat, sx * (postX - 0.02), 0.74, 0.4, 0.012);
+  for (const bx of [-0.15, 0.11]) for (const by of [0.56, 0.92]) {
+    const b = tube(0.048, 0.048, 0.035, boltMat, sx * (postX + bx), by, 0.44, press, { seg: 6, tile: 0 }); b.rotation.x = Math.PI / 2; b.rotation.y = 0.3 + bx * by * 7;
+    const w = tube(0.064, 0.064, 0.01, boltMat, sx * (postX + bx), by, 0.428, press, { seg: 24, tile: 0 }); w.rotation.x = Math.PI / 2;
+  }
+}
+box(2 * postX + 0.4, 0.8, 0.9, darkMat, 0, cylY + 1.05, -0.6, 0.03);
+// bed: a thick steel block on a darker pedestal
+box(bedW, 0.42, bedD, bedMat, 0, bedTop - 0.21, 0, 0.04);
+box(bedW - 0.3, bedTop - 0.42, bedD - 0.2, darkMat, 0, (bedTop - 0.42) / 2, 0, 0.02);
+// fixed cylinder: hazard-striped collar under a big housing
+tube(0.62, 0.62, 0.07, platenMat, 0, cylY + 0.035, 0);
+{ const band = tube(0.6, 0.6, 0.46, hazardMat, 0, cylY + 0.07 + 0.23, 0, press, { tile: 0, open: true }); band.material = hazardMat.clone(); band.material.map = hazardMat.map.clone(); band.material.map.repeat.set(4, 0.49); band.material.map.needsUpdate = true; }
+tube(0.62, 0.62, 0.07, platenMat, 0, cylY + 0.53 + 0.035, 0);
+tube(0.71, 0.71, 0.06, platenMat, 0, cylY + 0.6 + 0.03, 0);
+tube(0.69, 0.69, 1.6, platenMat, 0, cylY + 0.66 + 0.8, 0);
+// moving ram: round platen + piston rod (local origin = underside of the platen)
+const ram = new THREE.Group(); ram.position.y = platRest; press.add(ram);
+{
+  const H = platH, ch = 0.035;
+  tube(platR, platR, H - 2 * ch, platenMat, 0, H / 2, 0, ram, { open: true });
+  tube(platR, platR - ch, ch, platenMat, 0, ch / 2, 0, ram, { open: true });
+  tube(platR - ch, platR, ch, platenMat, 0, H - ch / 2, 0, ram, { open: true });
+  const bottom = new THREE.Mesh(new THREE.CircleGeometry(platR - ch, 96), faceMat); bottom.rotation.x = Math.PI / 2; bottom.receiveShadow = true; ram.add(bottom);
+  const top = new THREE.Mesh(new THREE.CircleGeometry(platR - ch, 96), tiled(platenMat, 1, 1)); top.rotation.x = -Math.PI / 2; top.position.y = H; ram.add(top);
+  tube(0.42, 0.42, 3.0, rodMat, 0, H + 1.5, 0, ram);
+  const groove = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.007, 8, 96), darkMat); groove.rotation.x = Math.PI / 2; groove.position.y = H + 0.2; ram.add(groove);
+}
+
+// ---------- camera ----------
+const DEV = new URLSearchParams(location.search).has('dev');   // stream view (default) ignores the mouse completely
+let az = 0, el = -0.1, dist = 6.2;   // straight-on close-up: columns at the frame edges, eye just above the bed
+const target = new THREE.Vector3(0, 2.02, 0);
+let mx = 0, my = 0, pxs = 0, pys = 0;
+if (DEV) addEventListener('pointermove', (e) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; });
+function updateCamera() {
+  pxs += (mx - pxs) * 0.04; pys += (my - pys) * 0.04;
+  const A = az + pxs * 0.12 + camFx.az, E = el + pys * 0.05 + camFx.el, Dd = dist + camFx.dist;
+  const tx = target.x + camFx.tx, ty = target.y + camFx.ty;
+  camera.position.set(
+    tx + Dd * Math.sin(A) * Math.cos(E) + camFx.jx,
+    ty + Dd * Math.sin(E) + camFx.jy,
+    target.z + Dd * Math.cos(A) * Math.cos(E));
+  camera.lookAt(tx, ty, target.z);
+}
+let drag = false, lx = 0, ly = 0;
+if (DEV) {
+renderer.domElement.addEventListener('pointerdown', (e) => { drag = true; lx = e.clientX; ly = e.clientY; renderer.domElement.setPointerCapture(e.pointerId); });
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  az = THREE.MathUtils.clamp(az - (e.clientX - lx) * 0.006, -1.3, 1.3);
+  el = THREE.MathUtils.clamp(el + (e.clientY - ly) * 0.005, -0.3, 0.9);
+  lx = e.clientX; ly = e.clientY;
+});
+renderer.domElement.addEventListener('pointerup', () => { drag = false; });
+renderer.domElement.addEventListener('wheel', (e) => { dist = THREE.MathUtils.clamp(dist + e.deltaY * 0.006, 3, 16); e.preventDefault(); }, { passive: false });
+}
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); fit();
+});
+function fit() { // keep the press fully visible on narrow screens
+  dist = Math.max(dist, 0);
+  camera.fov = camera.aspect < 1 ? 30 / Math.min(camera.aspect * 1.1, 1) : 30;
+  camera.updateProjectionMatrix();
+}
+fit();
+
+scene.traverse(o => { const m = o.material; if (m && m.isMeshStandardMaterial) m.envMapIntensity = m.metalness > 0.5 ? 1.0 : 0.3; });
+
+// ---------- stage hooks (used by stage.js) ----------
+const camFx = { az: 0, el: 0, dist: 0, tx: 0, ty: 0, jx: 0, jy: 0 };
+const tickHooks = [];
+const stageCtx = {
+  THREE, scene, camera, renderer, camFx, tickHooks, locked: false,
+  bedTop, platRest, bedW, bedD, platR,
+  setPlaten: (y) => { ram.position.y = y; }, getPlaten: () => ram.position.y,
+  setGauge: () => {}, setBeacon: () => {},
+};
+import('./stage.js').then((m) => { m.initStage(stageCtx); import('./client.js').catch((e) => console.warn('ai client unavailable', e)); }).catch((e) => console.error('stage failed', e));
+
+// ---------- loop ----------
+const clock = new THREE.Clock();
+function step(dt) {
+  for (const h of tickHooks) h(dt);
+  updateCamera();
+}
+function tick() {
+  step(Math.min(clock.getDelta(), 0.05));
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+window.__advance = (sec) => { for (let i = 0; i < Math.round(sec * 60); i++) step(1 / 60); };   // debug: simulate time without waiting
+tick();
+</script>
+</body>
+</html>
