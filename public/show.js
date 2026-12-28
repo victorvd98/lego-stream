@@ -216,7 +216,7 @@ export class Show {
     let az = 0, ty = 0, dist = 0;
     if (this.build && this.phase !== 'scatter') {
       const h = this.build.top * H;
-      ty = h * 0.42 - 5; dist = (h - 16) * 0.7;
+      ty = h * 0.45 - 5; dist = (h - 16) * (h > 16 ? 1.6 : 0.7);   // tall models: pull back so the top clears the name card
       if (this.phase === 'assemble') az = 0.2 * smooth(this.build.start, this.build.end, this.time);
       else if (this.phase === 'hold') az = 0.2 - 0.55 * smooth(this.holdEnd - HOLD_S, this.holdEnd, this.time);
       else az = -0.35;

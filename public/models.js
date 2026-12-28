@@ -8,13 +8,13 @@
 //   { cone: [cx, cz, r0, r1, y0, y1] }             radius goes from r0 at y0 to r1 at y1
 //   { ball: [cx, cy, cz, rx, ry, rz] }             ellipsoid; cy and ry are in layers
 //   { voxels: [[x, y, z], ...] }
-import { TYPES, PALETTE } from './bricks.js';
+import { TYPES, PALETTE } from './palette.js';
 
 export const GRID = { min: -12, max: 11, top: 26 };
 const LAYER = 1.2;
 const key = (x, y, z) => `${x},${y},${z}`;
 
-export function voxelize(model) {
+export function voxelize(model, { hollow = true } = {}) {
   const vox = new Map();
   const put = (x, y, z, op) => {
     if (x < GRID.min || x > GRID.max || z < GRID.min || z > GRID.max || y < 0 || y > GRID.top) return;
@@ -50,6 +50,7 @@ export function voxelize(model) {
     } else if (op.voxels) for (const [x, y, z] of op.voxels) put(x, y, z, op);
   }
   // hollow it out: a voxel boxed in on all six sides is never seen, so no brick is spent on it
+  if (!hollow) return vox;
   const solid = new Map();
   for (const [k, c] of vox) {
     const [x, y, z] = k.split(',').map(Number);
@@ -98,8 +99,8 @@ export function brickify(vox, stock) {
 // ---------- built-in models (until the AI hook-up exists) ----------
 function heartVoxels() {
   const v = [];
-  for (let x = -9; x <= 8; x++) for (let y = 0; y <= 13; y++) {
-    const u = (x + .5) / 7.6, w = ((y + .5) * LAYER - 8.6) / 7.6;   // classic heart curve, scaled to the grid
+  for (let x = -9; x <= 8; x++) for (let y = 0; y <= 15; y++) {
+    const u = (x + .5) / 7.6, w = ((y + .5) * LAYER - 7.4) / 7.6;   // classic heart curve, scaled to the grid
     if ((u * u + w * w - 1) ** 3 - u * u * w ** 3 <= 0) for (const z of [-1, 0]) v.push([x, y, z]);
   }
   return v;
@@ -109,10 +110,10 @@ export const MODELS = {
   lamp: { ops: [
     { cyl: [0, 0, 4.6, 0, 0], color: 'darkgray' },
     { cyl: [0, 0, 3.2, 1, 1], color: 'darkgray' },
-    { box: [-1, 0, 2, 9, -1, 0], color: 'lightgray' },
     { ball: [0, 10, 0, 1.8, 1.4, 1.8], color: 'white' },
     { cone: [0, 0, 6.2, 3.4, 10, 15], color: 'yellow' },
     { cone: [0, 0, 5.2, 2.4, 9, 14], mode: 'cut' },
+    { box: [-1, 0, 2, 14, -1, 0], color: 'lightgray' },   // the stem runs up inside the shade to hold it
     { ball: [0, 10, 0, 1.8, 1.4, 1.8], color: 'white' },
     { cyl: [0, 0, 6.3, 10, 10], color: 'orange', mode: 'paint' },
   ] },
@@ -136,12 +137,11 @@ export const MODELS = {
   ] },
   duck: { ops: [
     { ball: [-1, 3, 0, 7, 4, 5], color: 'yellow' },
-    { box: [-12, 11, 0, 0, -12, 11], mode: 'cut' },
     { ball: [-7, 6, 0, 2.5, 2.5, 2.5], color: 'yellow' },
     { ball: [3.5, 9, 0, 3.4, 3, 3.4], color: 'yellow' },
     { box: [6, 9, 8, 8, -1, 0], color: 'orange' },
     { box: [6, 8, 9, 9, -1, 0], color: 'orange' },
-    { voxels: [[5, 10, 2], [5, 10, -3]], color: 'black', mode: 'paint' },
+    { voxels: [[5, 10, 1], [5, 10, -2]], color: 'black', mode: 'paint' },
   ] },
   rocket: { ops: [
     { cyl: [0, 0, 3.2, 1, 14], color: 'white' },

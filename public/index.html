@@ -119,7 +119,7 @@ const PLATE = 24, PLATE_H = 0.32, plateTop = PLATE_H;
 const sound = new Sound();
 const card = document.getElementById('card'), queueEl = document.getElementById('queue');
 const ui = {
-  show(name, by) { card.querySelector('.name').textContent = name; card.querySelector('.by').textContent = by ? `requested by ${by}` : ''; card.classList.add('on'); },
+  show(name, by) { noteEl.classList.remove('on'); card.querySelector('.name').textContent = name; card.querySelector('.by').textContent = by ? `requested by ${by}` : ''; card.classList.add('on'); },
   hide() { card.classList.remove('on'); },
   demo() { const names = Object.keys(MODELS); request(names[Math.floor(Math.random() * names.length)], ''); },
 };
@@ -136,22 +136,31 @@ window.lego = { request, show, models: Object.keys(MODELS) };
 
 // ---------- notes + server connection (chat requests arrive over /ws; the page also works opened on its own) ----------
 const noteEl = document.getElementById('note'); let noteTimer = 0;
+let server = null;   // set once the stream server says hello: requests then go through it (and its AI)
 function note(text, sec = 4) { noteEl.textContent = text; noteEl.classList.add('on'); clearTimeout(noteTimer); noteTimer = setTimeout(() => noteEl.classList.remove('on'), sec * 1000); }
 function connect(retry = 1000) {
   let ws; try { ws = new WebSocket(params.get('ws') || location.origin.replace(/^http/, 'ws') + '/ws'); } catch { return; }
   ws.onopen = () => { retry = 1000; };
   ws.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m.type === 'request' && !request(m.name, m.by)) note(`${m.by}: no model for "${m.name}" yet`);
+    if (m.type === 'hello') server = { ai: m.ai, mock: m.mock };
+    else if (m.type === 'build') request(m.name, m.by, m.model);
+    else if (m.type === 'status') note(`${m.by}: ${m.text}`, 30);
+    else if (m.type === 'rejected') note(`${m.by}: ${m.reason}`, 6);
   };
-  ws.onclose = () => setTimeout(() => connect(Math.min(retry * 1.7, 10000)), retry);
+  ws.onclose = () => { server = null; setTimeout(() => connect(Math.min(retry * 1.7, 10000)), retry); };
 }
 if (location.protocol.startsWith('http')) connect();
 
 // ---------- dev controls ----------
 if (DEV) {
   const msg = document.getElementById('msg'), ask = document.getElementById('ask'), btns = document.getElementById('buttons');
-  const go = (t) => { msg.textContent = request(t, 'dev') ? `queued "${t}"` : `no model for "${t}" yet (the AI will build those later)`; };
+  const go = (t) => {
+    if (!server) { msg.textContent = request(t, 'dev') ? `queued "${t}"` : `no model for "${t}" (start the server with an API key to design new ones)`; return; }
+    msg.textContent = `sent "${t}"${server.ai ? (server.mock ? ' (mock AI)' : '') : ' (AI off: built-in and cached models only)'}`;
+    fetch('/api/request', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: t, by: 'dev' }) })
+      .then((r) => { if (!r.ok) msg.textContent = `request failed (${r.status})`; }).catch(() => { msg.textContent = 'server unreachable'; });
+  };
   ask.addEventListener('keydown', (e) => { if (e.key === 'Enter' && ask.value.trim()) { go(ask.value.trim()); ask.value = ''; } e.stopPropagation(); });
   for (const n of Object.keys(MODELS)) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => go(n); btns.appendChild(b); }
   document.getElementById('skip').onclick = () => show.skip();
